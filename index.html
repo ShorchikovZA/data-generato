@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Генератор синтетических данных — Матрица 3 000 000 000 × 10</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo-dot"></div>
+      <h1>Генератор синтетических данных</h1>
+      <span class="badge">Матрица 3 000 000 000 × 10</span>
+    </div>
+    <div class="topbar-stats">
+      <span>в памяти: <strong id="stat-mem">0 строк</strong></span>
+      <span class="sep">·</span>
+      <span>получено с сервера: <strong id="stat-fetched">0</strong></span>
+    </div>
+  </header>
+
+  <section class="toolbar">
+    <div class="control-group">
+      <input type="text" id="search-input" placeholder="Найти по тексту (ID, имя, город, email...)" />
+      <button id="btn-search" class="btn">Найти</button>
+      <button id="btn-clear-search" class="btn btn-ghost" style="display:none;">Сброс</button>
+    </div>
+
+    <div class="control-group">
+      <input type="number" id="goto-input" min="1" max="3000000000" placeholder="№ строки (1 – 3 000 000 000)" />
+      <button id="btn-goto" class="btn">Перейти</button>
+    </div>
+
+    <div class="control-group nav-buttons">
+      <button id="btn-start" class="btn btn-secondary">В начало</button>
+      <button id="btn-plus-mln" class="btn btn-secondary">+1 млн</button>
+      <button id="btn-random" class="btn btn-secondary">Случайно</button>
+      <button id="btn-end" class="btn btn-secondary">В конец</button>
+    </div>
+
+    <div class="control-group export-group">
+      <button id="btn-csv" class="btn btn-primary">CSV</button>
+    </div>
+  </section>
+
+  <main class="viewport-wrapper" id="viewport">
+    <div id="scroll-spacer"></div>
+    <div class="table-container" id="table-container">
+      <table id="data-table">
+        <thead>
+          <tr>
+            <th>№ строки</th>
+            <th>ID</th>
+            <th>Имя</th>
+            <th>Фамилия</th>
+            <th>Возраст</th>
+            <th>Город</th>
+            <th>Email</th>
+            <th>Телефон</th>
+            <th>Профессия</th>
+            <th>Зарплата, ₽</th>
+            <th>Дата регистрации</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <footer class="statusbar">
+    <div id="status-range">Показаны строки 1–18 из 3 000 000 000</div>
+    <div class="status-details">
+      <span>в DOM: <strong id="stat-dom">0</strong> строк</span>
+      <span>·</span>
+      <span>страниц в кеше: <strong id="stat-cache">0/8</strong> (LRU)</span>
+      <span>·</span>
+      <span>всего сгенерировано по запросу: <strong id="stat-total-gen">0</strong> строк</span>
+    </div>
+  </footer>
+
+  <section class="info-card">
+    <h2>О наборе данных — справка для преподавателя</h2>
+    <ul>
+      <li><strong>Объём:</strong> 3 000 000 000 строк × 10 колонок (все 30 000 000 000 ячеек доступны здесь и сейчас).</li>
+      <li><strong>Детерминированная генерация:</strong> Ни одна строка не хранится на диске — каждая вычисляется на лету из её номера по фиксированному алгоритму (SplitMix64 / LCG), поэтому таблица любого размера открывается мгновенно и не требует гигабайтов памяти.</li>
+      <li><strong>Проверка:</strong> Введите любой номер в поле «№ строки» или найдите текст поиском — результат всегда одинаков при любом порядке обращения к строкам.</li>
+      <li><strong>Выгрузка:</strong> Кнопка «CSV» в шапке скачивает пакет строк (до 1 000 000 строк за выгрузку), который корректно открывается в Excel, LibreOffice или любом текстовом редакторе.</li>
+    </ul>
+  </section>
+
+  <!-- Modal for CSV export -->
+  <div id="csv-modal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Выгрузка данных в CSV</h3>
+      <p>Укажите начальную строку и количество строк для генерации (до 1 000 000):</p>
+      <label>Начальная строка:
+        <input type="number" id="csv-start" value="1" min="1" max="3000000000" />
+      </label>
+      <label>Количество строк:
+        <input type="number" id="csv-count" value="10000" min="1" max="1000000" />
+      </label>
+      <div class="modal-actions">
+        <button id="btn-csv-cancel" class="btn btn-secondary">Отмена</button>
+        <button id="btn-csv-download" class="btn btn-primary">Скачать CSV</button>
+      </div>
+      <div id="csv-progress" class="progress-text"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
