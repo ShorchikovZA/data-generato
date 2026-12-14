@@ -6,7 +6,6 @@
   const PAGE_SIZE = 256;
   const MAX_CACHE_PAGES = 8;
 
-  // Virtual scroll compression ratio (browsers cap element height around ~15-30M px)
   const MAX_VIRTUAL_HEIGHT = 15_000_000;
   const SCROLL_SCALE = (TOTAL_ROWS * ROW_HEIGHT) / MAX_VIRTUAL_HEIGHT;
 
@@ -27,7 +26,6 @@
     return str.toLowerCase().split('').map(c => TRANSLIT[c] !== undefined ? TRANSLIT[c] : c).join('');
   }
 
-  // Deterministic 32-bit hash mixer from 64-bit-like row index
   function hashRow(rowIndex, salt) {
     let lo = (rowIndex % 0x100000000) >>> 0;
     let hi = Math.floor(rowIndex / 0x100000000) >>> 0;
@@ -67,7 +65,6 @@
     const p3 = String((h4 >>> 25) % 100).padStart(2, '0');
     const phone = `+7 (${code}) ${p1}-${p2}-${p3}`;
 
-    // Registration date between 2018-01-01 and 2026-12-31
     const baseEpoch = Date.UTC(2018, 0, 1);
     const dayOffset = (h3 >>> 4) % 3285;
     const d = new Date(baseEpoch + dayOffset * 86400000);
@@ -90,7 +87,6 @@
     };
   }
 
-  // LRU Page Cache
   class LRUCache {
     constructor(limit) {
       this.limit = limit;
@@ -200,7 +196,6 @@
     renderWindow(row);
   });
 
-  // Navigation buttons
   document.getElementById('btn-start').addEventListener('click', () => jumpToRow(1, false));
   document.getElementById('btn-end').addEventListener('click', () => jumpToRow(TOTAL_ROWS - VISIBLE_ROWS + 1, false));
   document.getElementById('btn-plus-mln').addEventListener('click', () => jumpToRow(currentStartRow + 1_000_000, true));
@@ -220,7 +215,6 @@
     if (e.key === 'Enter') document.getElementById('btn-goto').click();
   });
 
-  // Search forward from current position (up to 500,000 rows scan)
   document.getElementById('btn-search').addEventListener('click', () => {
     const q = document.getElementById('search-input').value.trim().toLowerCase();
     if (!q) return;
@@ -242,7 +236,6 @@
     if (e.key === 'Enter') document.getElementById('btn-search').click();
   });
 
-  // CSV Export Modal
   const csvModal = document.getElementById('csv-modal');
   const csvStartInput = document.getElementById('csv-start');
   const csvCountInput = document.getElementById('csv-count');
@@ -266,23 +259,18 @@
     csvProgress.textContent = `Генерация ${formatNum(end - start + 1)} строк...`;
 
     setTimeout(() => {
-      const header = '№ строки;ID;Имя;Фамилия;Возраст;Город;Email;Телефон;Профессия;Зарплата, ₽;Дата регистрации
-';
-      const chunks = ['﻿' + header];
+      const header = '№ строки;ID;Имя;Фамилия;Возраст;Город;Email;Телефон;Профессия;Зарплата, ₽;Дата регистрации\n';
+      const chunks = ['\uFEFF' + header];
       let buf = [];
       for (let r = start; r <= end; r++) {
         const d = generateRow(r);
         buf.push(`${d.rowNum};${d.id};${d.firstName};${d.lastName};${d.age};${d.city};${d.email};${d.phone};${d.profession};${d.salary};${d.regDate}`);
         if (buf.length >= 10000) {
-          chunks.push(buf.join('
-') + '
-');
+          chunks.push(buf.join('\n') + '\n');
           buf = [];
         }
       }
-      if (buf.length > 0) chunks.push(buf.join('
-') + '
-');
+      if (buf.length > 0) chunks.push(buf.join('\n') + '\n');
 
       const blob = new Blob(chunks, { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
@@ -299,6 +287,5 @@
     }, 30);
   });
 
-  // Initial render
   renderWindow(1);
 })();
