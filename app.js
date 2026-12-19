@@ -3,6 +3,7 @@ const ROW_HEIGHT = 30;
 const PAGE_SIZE = 256;
 const CACHE_CAPACITY = 8;
 const MAX_SCROLL_HEIGHT = 15_000_000;
+const OVERSCAN_ROWS = 6;
 
 const FIRST_NAMES = ['Алексей', 'Мария', 'Дмитрий', 'Елена', 'Иван', 'Анна', 'Сергей', 'Ольга', 'Артём', 'Наталья'];
 const LAST_NAMES = ['Иванов', 'Смирнов', 'Кузнецов', 'Попов', 'Васильев', 'Петров', 'Соколов', 'Михайлов', 'Новиков', 'Фёдоров'];
@@ -11,6 +12,7 @@ const PROFESSIONS = ['Инженер', 'Аналитик', 'Разработчи
 
 const viewport = document.getElementById('viewport');
 const spacer = document.getElementById('spacer');
+const tableContainer = document.querySelector('.table-container');
 const tableBody = document.getElementById('tableBody');
 
 const searchInput = document.getElementById('searchInput');
@@ -39,10 +41,12 @@ const statMemoryRows = document.getElementById('statMemoryRows');
 const statServerRows = document.getElementById('statServerRows');
 const statGeneratedRows = document.getElementById('statGeneratedRows');
 
-const cache = new Map(); // pageIndex -> rows[]
+const cache = new Map();
 let generatedCount = 0;
 let searchQuery = '';
 let isSyncingScroll = false;
+let syncScrollTimer = null;
+let scrollRaf = null;
 
 function splitMix64(indexBig) {
   let z = (indexBig + 0x9e3779b97f4a7c15n) & 0xffffffffffffffffn;
@@ -61,7 +65,7 @@ function generateRow(rowNumber) {
   const age = 18 + Number((h1 >> 16n) % 48n);
   const city = CITIES[Number((h1 >> 24n) % BigInt(CITIES.length))];
   const profession = PROFESSIONS[Number((h1 >> 32n) % BigInt(PROFESSIONS.length))];
-  const salary = 45_000 + Number((h2 % 255_000n));
+  const salary = 45_000 + Number(h2 % 255_000n);
   const phoneTail = String(Number(h2 % 10_000_000n)).padStart(7, '0');
   const phone = `+7 (9${String(Number((h2 >> 28n) % 90n) + 10)}) ${phoneTail.slice(0, 3)}-${phoneTail.slice(3, 5)}-${phoneTail.slice(5)}`;
   const email = `user${rowNumber}@example.org`;
@@ -136,19 +140,25 @@ function getVirtualScrollHeight() {
   return Math.min(MAX_SCROLL_HEIGHT, rawHeight);
 }
 
+function getViewportHeight() {
+  return Math.max(180, viewport?.clientHeight || 540);
+}
+
 function scrollTopToStartRow(scrollTop) {
   const virtualHeight = getVirtualScrollHeight();
-  const maxScroll = Math.max(1, virtualHeight - viewport.clientHeight);
+  const viewportHeight = getViewportHeight();
+  const maxScroll = Math.max(1, virtualHeight - viewportHeight);
   const ratio = Math.min(1, Math.max(0, scrollTop / maxScroll));
-  const visibleCount = Math.max(1, Math.ceil(viewport.clientHeight / ROW_HEIGHT));
+  const visibleCount = Math.max(1, Math.ceil(viewportHeight / ROW_HEIGHT));
   const maxStartRow = Math.max(1, TOTAL_ROWS - visibleCount + 1);
   return Math.floor(ratio * (maxStartRow - 1)) + 1;
 }
 
 function startRowToScrollTop(startRow) {
   const virtualHeight = getVirtualScrollHeight();
-  const maxScroll = Math.max(0, virtualHeight - viewport.clientHeight);
-  const visibleCount = Math.max(1, Math.ceil(viewport.clientHeight / ROW_HEIGHT));
+  const viewportHeight = getViewportHeight();
+  const maxScroll = Math.max(0, virtualHeight - viewportHeight);
+  const visibleCount = Math.max(1, Math.ceil(viewportHeight / ROW_HEIGHT));
   const maxStartRow = Math.max(1, TOTAL_ROWS - visibleCount + 1);
   const ratio = (startRow - 1) / Math.max(1, maxStartRow - 1);
   return Math.round(ratio * maxScroll);
@@ -168,8 +178,17 @@ function rowMatchesQuery(row, q) {
   );
 }
 
+function syncTablePosition(scrollTop) {
+  if (tableContainer) {
+    tableContainer.style.transform = `translate3d(0, ${scrollTop}px, 0)`;
+  }
+}
+
 function render(startRow) {
-  const visibleCount = Math.max(1, Math.ceil(viewport.clientHeight / ROW_HEIGHT) + 1);
+  if (!tableBody || !viewport) return;
+
+  const viewportHeight = getViewportHeight();
+  const visibleCount = Math.max(18, Math.ceil(viewportHeight / ROW_HEIGHT) + OVERSCAN_ROWS);
   const rows = getRowsRange(startRow, visibleCount);
   const actualStart = rows.length ? rows[0].rowNumber : startRow;
   const actualEnd = rows.length ? rows[rows.length - 1].rowNumber : startRow;
@@ -221,22 +240,36 @@ function render(startRow) {
 
 function jumpToRow(rowNumber) {
   const clamped = Math.max(1, Math.min(TOTAL_ROWS, Math.floor(rowNumber)));
+  const targetTop = startRowToScrollTop(clamped);
   isSyncingScroll = true;
-  viewport.scrollTop = startRowToScrollTop(clamped);
+  clearTimeout(syncScrollTimer);
+  viewport.scrollTop = targetTop;
+  syncTablePosition(targetTop);
   render(clamped);
-  requestAnimationFrame(() => {
+  syncScrollTimer = setTimeout(() => {
     isSyncingScroll = false;
-  });
+  }, 60);
+}
+
+function syncViewport() {
+  scrollRaf = null;
+  const top = viewport.scrollTop;
+  syncTablePosition(top);
+  if (isSyncingScroll) return;
+  render(scrollTopToStartRow(top));
 }
 
 viewport.addEventListener('scroll', () => {
-  if (isSyncingScroll) return;
-  const startRow = scrollTopToStartRow(viewport.scrollTop);
-  render(startRow);
+  if (!scrollRaf) {
+    scrollRaf = requestAnimationFrame(syncViewport);
+  }
 });
 
 window.addEventListener('resize', () => {
-  spacer.style.height = `${getVirtualScrollHeight()}px`;
+  if (spacer) {
+    spacer.style.height = `${getVirtualScrollHeight()}px`;
+  }
+  syncTablePosition(viewport.scrollTop);
   render(scrollTopToStartRow(viewport.scrollTop));
 });
 
@@ -313,5 +346,8 @@ downloadCsvBtn.addEventListener('click', () => {
   csvProgress.textContent = `Готово: выгружено ${end - start + 1} строк.`;
 });
 
-spacer.style.height = `${getVirtualScrollHeight()}px`;
+if (spacer) {
+  spacer.style.height = `${getVirtualScrollHeight()}px`;
+}
+syncTablePosition(0);
 render(1);
