@@ -1,291 +1,317 @@
-(() => {
-  const TOTAL_ROWS = 3_000_000_000;
-  const ROW_HEIGHT = 30;
-  const VISIBLE_ROWS = 18;
-  const BUFFER_ROWS = 5;
-  const PAGE_SIZE = 256;
-  const MAX_CACHE_PAGES = 8;
+const TOTAL_ROWS = 3_000_000_000;
+const ROW_HEIGHT = 30;
+const PAGE_SIZE = 256;
+const CACHE_CAPACITY = 8;
+const MAX_SCROLL_HEIGHT = 15_000_000;
 
-  const MAX_VIRTUAL_HEIGHT = 15_000_000;
-  const SCROLL_SCALE = (TOTAL_ROWS * ROW_HEIGHT) / MAX_VIRTUAL_HEIGHT;
+const FIRST_NAMES = ['Алексей', 'Мария', 'Дмитрий', 'Елена', 'Иван', 'Анна', 'Сергей', 'Ольга', 'Артём', 'Наталья'];
+const LAST_NAMES = ['Иванов', 'Смирнов', 'Кузнецов', 'Попов', 'Васильев', 'Петров', 'Соколов', 'Михайлов', 'Новиков', 'Фёдоров'];
+const CITIES = ['Москва', 'Санкт-Петербург', 'Казань', 'Новосибирск', 'Екатеринбург', 'Нижний Новгород', 'Самара', 'Пермь'];
+const PROFESSIONS = ['Инженер', 'Аналитик', 'Разработчик', 'Архитектор', 'Менеджер', 'Администратор', 'Тестировщик', 'Специалист'];
 
-  const FIRST_NAMES_M = ['Александр', 'Дмитрий', 'Максим', 'Сергей', 'Андрей', 'Алексей', 'Артём', 'Илья', 'Кирилл', 'Михаил', 'Никита', 'Матвей', 'Роман', 'Егор', 'Арсений', 'Иван', 'Денис', 'Евгений', 'Даниил', 'Тимофей'];
-  const FIRST_NAMES_F = ['Анастасия', 'Мария', 'Анна', 'Виктория', 'Екатерина', 'Наталья', 'Марина', 'Полина', 'София', 'Дарья', 'Алина', 'Ирина', 'Елена', 'Ольга', 'Ксения', 'Юлия', 'Татьяна', 'Светлана', 'Валерия', 'Алиса'];
-  const LAST_NAMES_BASE = ['Иванов', 'Смирнов', 'Кузнецов', 'Попов', 'Васильев', 'Петров', 'Соколов', 'Михайлов', 'Новиков', 'Фёдоров', 'Морозов', 'Волков', 'Алексеев', 'Лебедев', 'Семёнов', 'Егоров', 'Павлов', 'Козлов', 'Степанов', 'Николаев', 'Орлов', 'Андреев', 'Макаров', 'Никитин', 'Захаров'];
-  const CITIES = ['Москва', 'Санкт-Петербург', 'Новосибирск', 'Екатеринбург', 'Казань', 'Нижний Новгород', 'Челябинск', 'Самара', 'Омск', 'Ростов-на-Дону', 'Уфа', 'Красноярск', 'Воронеж', 'Пермь', 'Волгоград', 'Краснодар', 'Саратов', 'Тюмень', 'Тольятти', 'Ижевск'];
-  const PROFESSIONS = ['Инженер-программист', 'Аналитик данных', 'Геодезист', 'Картограф', 'Системный администратор', 'Менеджер проектов', 'Архитектор ПО', 'DevOps-инженер', 'Специалист по ИБ', 'Дизайнер интерфейсов', 'Тестировщик QA', 'Data Scientist', 'Бизнес-аналитик', 'Экономист', 'Маркетолог', 'Бухгалтер', 'Юрист', 'Преподаватель', 'Врач-терапевт', 'Логист'];
-  const DOMAINS = ['mail.ru', 'yandex.ru', 'gmail.com', 'bk.ru', 'inbox.ru', 'list.ru', 'rambler.ru'];
+const viewport = document.getElementById('viewport');
+const spacer = document.getElementById('spacer');
+const tableBody = document.getElementById('tableBody');
 
-  const TRANSLIT = {
-    'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'e','ж':'zh','з':'z','и':'i','й':'y',
-    'к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f',
-    'х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya'
+const searchInput = document.getElementById('searchInput');
+const searchBtn = document.getElementById('searchBtn');
+const resetSearchBtn = document.getElementById('resetSearchBtn');
+
+const jumpInput = document.getElementById('jumpInput');
+const jumpBtn = document.getElementById('jumpBtn');
+const startBtn = document.getElementById('startBtn');
+const plusMillionBtn = document.getElementById('plusMillionBtn');
+const randomBtn = document.getElementById('randomBtn');
+const endBtn = document.getElementById('endBtn');
+
+const openCsvBtn = document.getElementById('openCsvBtn');
+const csvModal = document.getElementById('csvModal');
+const csvStart = document.getElementById('csvStart');
+const csvCount = document.getElementById('csvCount');
+const csvProgress = document.getElementById('csvProgress');
+const cancelCsvBtn = document.getElementById('cancelCsvBtn');
+const downloadCsvBtn = document.getElementById('downloadCsvBtn');
+
+const rangeLabel = document.getElementById('rangeLabel');
+const statDomRows = document.getElementById('statDomRows');
+const statCachePages = document.getElementById('statCachePages');
+const statMemoryRows = document.getElementById('statMemoryRows');
+const statServerRows = document.getElementById('statServerRows');
+const statGeneratedRows = document.getElementById('statGeneratedRows');
+
+const cache = new Map(); // pageIndex -> rows[]
+let generatedCount = 0;
+let searchQuery = '';
+let isSyncingScroll = false;
+
+function splitMix64(indexBig) {
+  let z = (indexBig + 0x9e3779b97f4a7c15n) & 0xffffffffffffffffn;
+  z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & 0xffffffffffffffffn;
+  z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & 0xffffffffffffffffn;
+  return z ^ (z >> 31n);
+}
+
+function generateRow(rowNumber) {
+  const idx = BigInt(rowNumber - 1);
+  const h1 = splitMix64(idx);
+  const h2 = splitMix64(idx ^ 0xa5a5a5a5a5a5a5a5n);
+
+  const firstName = FIRST_NAMES[Number(h1 % BigInt(FIRST_NAMES.length))];
+  const lastName = LAST_NAMES[Number((h1 >> 8n) % BigInt(LAST_NAMES.length))];
+  const age = 18 + Number((h1 >> 16n) % 48n);
+  const city = CITIES[Number((h1 >> 24n) % BigInt(CITIES.length))];
+  const profession = PROFESSIONS[Number((h1 >> 32n) % BigInt(PROFESSIONS.length))];
+  const salary = 45_000 + Number((h2 % 255_000n));
+  const phoneTail = String(Number(h2 % 10_000_000n)).padStart(7, '0');
+  const phone = `+7 (9${String(Number((h2 >> 28n) % 90n) + 10)}) ${phoneTail.slice(0, 3)}-${phoneTail.slice(3, 5)}-${phoneTail.slice(5)}`;
+  const email = `user${rowNumber}@example.org`;
+
+  const dayOffset = Number(h2 % 3650n);
+  const date = new Date(Date.UTC(2016, 0, 1) + dayOffset * 86_400_000);
+  const regDate = date.toISOString().slice(0, 10);
+
+  return {
+    rowNumber,
+    id: `ID-${String(rowNumber).padStart(10, '0')}`,
+    firstName,
+    lastName,
+    age,
+    city,
+    email,
+    phone,
+    profession,
+    salary,
+    regDate,
   };
+}
 
-  function transliterate(str) {
-    return str.toLowerCase().split('').map(c => TRANSLIT[c] !== undefined ? TRANSLIT[c] : c).join('');
+function getPage(pageIndex) {
+  if (cache.has(pageIndex)) {
+    const rows = cache.get(pageIndex);
+    cache.delete(pageIndex);
+    cache.set(pageIndex, rows);
+    return rows;
   }
 
-  function hashRow(rowIndex, salt) {
-    let lo = (rowIndex % 0x100000000) >>> 0;
-    let hi = Math.floor(rowIndex / 0x100000000) >>> 0;
-    let h = (lo ^ (hi * 0x9e3779b9) ^ (salt * 0x85ebca6b)) >>> 0;
-    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
-    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
-    return (h ^ (h >>> 16)) >>> 0;
+  const startRow = pageIndex * PAGE_SIZE + 1;
+  const endRow = Math.min(TOTAL_ROWS, startRow + PAGE_SIZE - 1);
+  const rows = [];
+
+  for (let r = startRow; r <= endRow; r += 1) {
+    rows.push(generateRow(r));
+    generatedCount += 1;
   }
 
-  let totalGeneratedCount = 0;
-
-  function generateRow(rowIndex) {
-    totalGeneratedCount++;
-    const h1 = hashRow(rowIndex, 1);
-    const h2 = hashRow(rowIndex, 2);
-    const h3 = hashRow(rowIndex, 3);
-    const h4 = hashRow(rowIndex, 4);
-
-    const isFemale = (h1 & 1) === 1;
-    const firstName = isFemale
-      ? FIRST_NAMES_F[(h1 >>> 1) % FIRST_NAMES_F.length]
-      : FIRST_NAMES_M[(h1 >>> 1) % FIRST_NAMES_M.length];
-    const baseLast = LAST_NAMES_BASE[(h1 >>> 8) % LAST_NAMES_BASE.length];
-    const lastName = isFemale ? baseLast + 'а' : baseLast;
-
-    const age = 18 + ((h2 >>> 0) % 48);
-    const city = CITIES[(h2 >>> 8) % CITIES.length];
-    const profession = PROFESSIONS[(h2 >>> 16) % PROFESSIONS.length];
-    const salary = (35 + ((h3 >>> 0) % 266)) * 1000;
-
-    const domain = DOMAINS[(h3 >>> 12) % DOMAINS.length];
-    const email = `${transliterate(firstName)}.${transliterate(lastName)}${(rowIndex % 9973)}@${domain}`;
-
-    const code = 900 + ((h4 >>> 0) % 99);
-    const p1 = String((h4 >>> 8) % 1000).padStart(3, '0');
-    const p2 = String((h4 >>> 18) % 100).padStart(2, '0');
-    const p3 = String((h4 >>> 25) % 100).padStart(2, '0');
-    const phone = `+7 (${code}) ${p1}-${p2}-${p3}`;
-
-    const baseEpoch = Date.UTC(2018, 0, 1);
-    const dayOffset = (h3 >>> 4) % 3285;
-    const d = new Date(baseEpoch + dayOffset * 86400000);
-    const regDate = d.toISOString().slice(0, 10);
-
-    const idHex = (hashRow(rowIndex, 99) >>> 0).toString(16).toUpperCase().padStart(8, '0');
-
-    return {
-      rowNum: rowIndex,
-      id: `USR-${idHex}`,
-      firstName,
-      lastName,
-      age,
-      city,
-      email,
-      phone,
-      profession,
-      salary,
-      regDate
-    };
+  cache.set(pageIndex, rows);
+  if (cache.size > CACHE_CAPACITY) {
+    const oldestKey = cache.keys().next().value;
+    cache.delete(oldestKey);
   }
 
-  class LRUCache {
-    constructor(limit) {
-      this.limit = limit;
-      this.map = new Map();
+  return rows;
+}
+
+function getRowsRange(startRow, count) {
+  const safeStart = Math.max(1, Math.min(TOTAL_ROWS, startRow));
+  const safeEnd = Math.min(TOTAL_ROWS, safeStart + count - 1);
+  const result = [];
+
+  let current = safeStart;
+  while (current <= safeEnd) {
+    const pageIndex = Math.floor((current - 1) / PAGE_SIZE);
+    const page = getPage(pageIndex);
+    const offsetInPage = (current - 1) % PAGE_SIZE;
+    const take = Math.min(page.length - offsetInPage, safeEnd - current + 1);
+    for (let i = 0; i < take; i += 1) {
+      result.push(page[offsetInPage + i]);
     }
-    getPage(pageIdx) {
-      if (this.map.has(pageIdx)) {
-        const val = this.map.get(pageIdx);
-        this.map.delete(pageIdx);
-        this.map.set(pageIdx, val);
-        return val;
-      }
-      const startRow = pageIdx * PAGE_SIZE + 1;
-      const rows = [];
-      for (let i = 0; i < PAGE_SIZE && (startRow + i) <= TOTAL_ROWS; i++) {
-        rows.push(generateRow(startRow + i));
-      }
-      if (this.map.size >= this.limit) {
-        const oldestKey = this.map.keys().next().value;
-        this.map.delete(oldestKey);
-      }
-      this.map.set(pageIdx, rows);
-      return rows;
-    }
-    getRow(rowIndex) {
-      const zeroIdx = rowIndex - 1;
-      const pageIdx = Math.floor(zeroIdx / PAGE_SIZE);
-      const offset = zeroIdx % PAGE_SIZE;
-      return this.getPage(pageIdx)[offset];
-    }
-    get cachedRowCount() {
-      let sum = 0;
-      for (const page of this.map.values()) sum += page.length;
-      return sum;
-    }
+    current += take;
   }
 
-  const cache = new LRUCache(MAX_CACHE_PAGES);
-  let currentStartRow = 1;
-  let highlightedRow = null;
+  return result;
+}
 
-  const viewport = document.getElementById('viewport');
-  const scrollSpacer = document.getElementById('scroll-spacer');
-  const tbody = document.getElementById('table-body');
-  const statusRange = document.getElementById('status-range');
-  const statMem = document.getElementById('stat-mem');
-  const statDom = document.getElementById('stat-dom');
-  const statCache = document.getElementById('stat-cache');
-  const statTotalGen = document.getElementById('stat-total-gen');
+function getVirtualScrollHeight() {
+  const rawHeight = TOTAL_ROWS * ROW_HEIGHT;
+  return Math.min(MAX_SCROLL_HEIGHT, rawHeight);
+}
 
-  scrollSpacer.style.height = `${MAX_VIRTUAL_HEIGHT}px`;
+function scrollTopToStartRow(scrollTop) {
+  const virtualHeight = getVirtualScrollHeight();
+  const maxScroll = Math.max(1, virtualHeight - viewport.clientHeight);
+  const ratio = Math.min(1, Math.max(0, scrollTop / maxScroll));
+  const visibleCount = Math.max(1, Math.ceil(viewport.clientHeight / ROW_HEIGHT));
+  const maxStartRow = Math.max(1, TOTAL_ROWS - visibleCount + 1);
+  return Math.floor(ratio * (maxStartRow - 1)) + 1;
+}
 
-  function formatNum(n) {
-    return n.toLocaleString('ru-RU');
-  }
+function startRowToScrollTop(startRow) {
+  const virtualHeight = getVirtualScrollHeight();
+  const maxScroll = Math.max(0, virtualHeight - viewport.clientHeight);
+  const visibleCount = Math.max(1, Math.ceil(viewport.clientHeight / ROW_HEIGHT));
+  const maxStartRow = Math.max(1, TOTAL_ROWS - visibleCount + 1);
+  const ratio = (startRow - 1) / Math.max(1, maxStartRow - 1);
+  return Math.round(ratio * maxScroll);
+}
 
-  function renderWindow(startRow) {
-    startRow = Math.max(1, Math.min(TOTAL_ROWS - VISIBLE_ROWS + 1, Math.floor(startRow)));
-    currentStartRow = startRow;
+function rowMatchesQuery(row, q) {
+  if (!q) return false;
+  const needle = q.toLowerCase();
+  return (
+    String(row.rowNumber).includes(needle) ||
+    row.id.toLowerCase().includes(needle) ||
+    row.firstName.toLowerCase().includes(needle) ||
+    row.lastName.toLowerCase().includes(needle) ||
+    row.city.toLowerCase().includes(needle) ||
+    row.email.toLowerCase().includes(needle) ||
+    row.profession.toLowerCase().includes(needle)
+  );
+}
 
-    const renderCount = VISIBLE_ROWS + BUFFER_ROWS;
-    const endRender = Math.min(TOTAL_ROWS, startRow + renderCount - 1);
-    const endVisible = Math.min(TOTAL_ROWS, startRow + VISIBLE_ROWS - 1);
+function render(startRow) {
+  const visibleCount = Math.max(1, Math.ceil(viewport.clientHeight / ROW_HEIGHT) + 1);
+  const rows = getRowsRange(startRow, visibleCount);
+  const actualStart = rows.length ? rows[0].rowNumber : startRow;
+  const actualEnd = rows.length ? rows[rows.length - 1].rowNumber : startRow;
 
-    const frag = document.createDocumentFragment();
-    for (let r = startRow; r <= endRender; r++) {
-      const data = cache.getRow(r);
-      const tr = document.createElement('tr');
-      if (r === highlightedRow) tr.classList.add('highlight');
-      tr.innerHTML = `
-        <td>${formatNum(data.rowNum)}</td>
-        <td>${data.id}</td>
-        <td>${data.firstName}</td>
-        <td>${data.lastName}</td>
-        <td>${data.age}</td>
-        <td>${data.city}</td>
-        <td>${data.email}</td>
-        <td>${data.phone}</td>
-        <td>${data.profession}</td>
-        <td>${formatNum(data.salary)}</td>
-        <td>${data.regDate}</td>
-      `;
-      frag.appendChild(tr);
+  const fragment = document.createDocumentFragment();
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    if (rowMatchesQuery(row, searchQuery)) {
+      tr.className = 'highlight';
     }
 
-    tbody.innerHTML = '';
-    tbody.appendChild(frag);
+    const cells = [
+      row.rowNumber.toLocaleString('ru-RU'),
+      row.id,
+      row.firstName,
+      row.lastName,
+      String(row.age),
+      row.city,
+      row.email,
+      row.phone,
+      row.profession,
+      row.salary.toLocaleString('ru-RU'),
+      row.regDate,
+    ];
 
-    statusRange.textContent = `Показаны строки ${formatNum(startRow)}–${formatNum(endVisible)} из ${formatNum(TOTAL_ROWS)}`;
-    statMem.textContent = `${formatNum(cache.cachedRowCount)} строк`;
-    statDom.textContent = String(endRender - startRow + 1);
-    statCache.textContent = `${cache.map.size}/${MAX_CACHE_PAGES}`;
-    statTotalGen.textContent = formatNum(totalGeneratedCount);
+    for (const value of cells) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      td.title = value;
+      tr.appendChild(td);
+    }
+    fragment.appendChild(tr);
   }
 
-  function jumpToRow(rowNum, highlight = true) {
-    const target = Math.max(1, Math.min(TOTAL_ROWS, Math.floor(rowNum)));
-    highlightedRow = highlight ? target : null;
-    const scrollTop = ((target - 1) * ROW_HEIGHT) / SCROLL_SCALE;
-    viewport.scrollTop = scrollTop;
-    renderWindow(target);
+  tableBody.replaceChildren(fragment);
+
+  let cachedRows = 0;
+  for (const pageRows of cache.values()) {
+    cachedRows += pageRows.length;
   }
 
-  viewport.addEventListener('scroll', () => {
-    const virtualPx = viewport.scrollTop * SCROLL_SCALE;
-    const row = Math.floor(virtualPx / ROW_HEIGHT) + 1;
-    renderWindow(row);
+  rangeLabel.textContent = `${actualStart.toLocaleString('ru-RU')}–${actualEnd.toLocaleString('ru-RU')}`;
+  statDomRows.textContent = String(rows.length);
+  statCachePages.textContent = `${cache.size}/${CACHE_CAPACITY}`;
+  statMemoryRows.textContent = `${cachedRows.toLocaleString('ru-RU')} строк`;
+  statServerRows.textContent = '0';
+  statGeneratedRows.textContent = generatedCount.toLocaleString('ru-RU');
+}
+
+function jumpToRow(rowNumber) {
+  const clamped = Math.max(1, Math.min(TOTAL_ROWS, Math.floor(rowNumber)));
+  isSyncingScroll = true;
+  viewport.scrollTop = startRowToScrollTop(clamped);
+  render(clamped);
+  requestAnimationFrame(() => {
+    isSyncingScroll = false;
   });
+}
 
-  document.getElementById('btn-start').addEventListener('click', () => jumpToRow(1, false));
-  document.getElementById('btn-end').addEventListener('click', () => jumpToRow(TOTAL_ROWS - VISIBLE_ROWS + 1, false));
-  document.getElementById('btn-plus-mln').addEventListener('click', () => jumpToRow(currentStartRow + 1_000_000, true));
-  document.getElementById('btn-random').addEventListener('click', () => {
-    const randRow = Math.floor(Math.random() * TOTAL_ROWS) + 1;
-    jumpToRow(randRow, true);
-  });
+viewport.addEventListener('scroll', () => {
+  if (isSyncingScroll) return;
+  const startRow = scrollTopToStartRow(viewport.scrollTop);
+  render(startRow);
+});
 
-  document.getElementById('btn-goto').addEventListener('click', () => {
-    const val = Number(document.getElementById('goto-input').value);
-    if (val >= 1 && val <= TOTAL_ROWS) {
-      jumpToRow(val, true);
-    }
-  });
+window.addEventListener('resize', () => {
+  spacer.style.height = `${getVirtualScrollHeight()}px`;
+  render(scrollTopToStartRow(viewport.scrollTop));
+});
 
-  document.getElementById('goto-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') document.getElementById('btn-goto').click();
-  });
+searchBtn.addEventListener('click', () => {
+  searchQuery = searchInput.value.trim();
+  render(scrollTopToStartRow(viewport.scrollTop));
+});
 
-  document.getElementById('btn-search').addEventListener('click', () => {
-    const q = document.getElementById('search-input').value.trim().toLowerCase();
-    if (!q) return;
-    const maxScan = 500_000;
-    const startScan = highlightedRow ? highlightedRow + 1 : currentStartRow;
-    for (let i = 0; i < maxScan; i++) {
-      const idx = ((startScan - 1 + i) % TOTAL_ROWS) + 1;
-      const r = generateRow(idx);
-      const hay = `${r.id} ${r.firstName} ${r.lastName} ${r.city} ${r.email} ${r.phone} ${r.profession}`.toLowerCase();
-      if (hay.includes(q)) {
-        jumpToRow(idx, true);
-        return;
-      }
-    }
-    alert('Совпадений в ближайших 500 000 строках не найдено.');
-  });
+resetSearchBtn.addEventListener('click', () => {
+  searchInput.value = '';
+  searchQuery = '';
+  render(scrollTopToStartRow(viewport.scrollTop));
+});
 
-  document.getElementById('search-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') document.getElementById('btn-search').click();
-  });
+jumpBtn.addEventListener('click', () => {
+  const value = Number(jumpInput.value);
+  if (Number.isFinite(value) && value >= 1) {
+    jumpToRow(value);
+  }
+});
 
-  const csvModal = document.getElementById('csv-modal');
-  const csvStartInput = document.getElementById('csv-start');
-  const csvCountInput = document.getElementById('csv-count');
-  const csvProgress = document.getElementById('csv-progress');
+startBtn.addEventListener('click', () => jumpToRow(1));
+plusMillionBtn.addEventListener('click', () => {
+  const current = scrollTopToStartRow(viewport.scrollTop);
+  jumpToRow(current + 1_000_000);
+});
+randomBtn.addEventListener('click', () => {
+  const randomRow = Math.floor(Math.random() * TOTAL_ROWS) + 1;
+  jumpToRow(randomRow);
+});
+endBtn.addEventListener('click', () => jumpToRow(TOTAL_ROWS));
 
-  document.getElementById('btn-csv').addEventListener('click', () => {
-    csvStartInput.value = currentStartRow;
-    csvProgress.textContent = '';
-    csvModal.classList.remove('hidden');
-  });
+openCsvBtn.addEventListener('click', () => {
+  csvProgress.textContent = '';
+  csvModal.classList.remove('hidden');
+});
 
-  document.getElementById('btn-csv-cancel').addEventListener('click', () => {
-    csvModal.classList.add('hidden');
-  });
+cancelCsvBtn.addEventListener('click', () => {
+  csvModal.classList.add('hidden');
+});
 
-  document.getElementById('btn-csv-download').addEventListener('click', () => {
-    const start = Math.max(1, Math.min(TOTAL_ROWS, Number(csvStartInput.value) || 1));
-    const count = Math.max(1, Math.min(1_000_000, Number(csvCountInput.value) || 1000));
-    const end = Math.min(TOTAL_ROWS, start + count - 1);
+downloadCsvBtn.addEventListener('click', () => {
+  const start = Math.max(1, Math.min(TOTAL_ROWS, Number(csvStart.value) || 1));
+  const count = Math.max(1, Math.min(1_000_000, Number(csvCount.value) || 1000));
+  const end = Math.min(TOTAL_ROWS, start + count - 1);
 
-    csvProgress.textContent = `Генерация ${formatNum(end - start + 1)} строк...`;
+  const lines = ['row_number,id,first_name,last_name,age,city,email,phone,profession,salary,reg_date'];
+  for (let r = start; r <= end; r += 1) {
+    const row = generateRow(r);
+    const cols = [
+      row.rowNumber,
+      row.id,
+      row.firstName,
+      row.lastName,
+      row.age,
+      row.city,
+      row.email,
+      row.phone,
+      row.profession,
+      row.salary,
+      row.regDate,
+    ].map((v) => `"${String(v).replaceAll('"', '""')}"`);
+    lines.push(cols.join(','));
+  }
 
-    setTimeout(() => {
-      const header = '№ строки;ID;Имя;Фамилия;Возраст;Город;Email;Телефон;Профессия;Зарплата, ₽;Дата регистрации\n';
-      const chunks = ['\uFEFF' + header];
-      let buf = [];
-      for (let r = start; r <= end; r++) {
-        const d = generateRow(r);
-        buf.push(`${d.rowNum};${d.id};${d.firstName};${d.lastName};${d.age};${d.city};${d.email};${d.phone};${d.profession};${d.salary};${d.regDate}`);
-        if (buf.length >= 10000) {
-          chunks.push(buf.join('\n') + '\n');
-          buf = [];
-        }
-      }
-      if (buf.length > 0) chunks.push(buf.join('\n') + '\n');
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `dataset_${start}_${end}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
 
-      const blob = new Blob(chunks, { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `synthetic_data_${start}_${end}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+  csvProgress.textContent = `Готово: выгружено ${end - start + 1} строк.`;
+});
 
-      csvProgress.textContent = 'Готово!';
-      setTimeout(() => csvModal.classList.add('hidden'), 600);
-    }, 30);
-  });
-
-  renderWindow(1);
-})();
+spacer.style.height = `${getVirtualScrollHeight()}px`;
+render(1);
