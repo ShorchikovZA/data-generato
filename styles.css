@@ -169,12 +169,25 @@ input:focus {
   border-bottom: 1px solid var(--border);
 }
 
+.viewport-wrapper {
+  position: relative;
+  height: 540px;
+  overflow: auto;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.viewport-spacer {
+  width: 100%;
+  pointer-events: none;
+}
+
 .table-container {
   position: sticky;
   top: 0;
   left: 0;
   width: 100%;
-  margin-top: -15000000px;
+  z-index: 1;
 }
 
 table {
