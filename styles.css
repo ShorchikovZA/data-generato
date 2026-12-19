@@ -183,6 +183,7 @@ input:focus {
   width: 100%;
   min-height: 100%;
   z-index: 1;
+  will-change: transform;
 }
 
 table {
@@ -193,15 +194,12 @@ table {
 }
 
 thead th {
-  position: sticky;
-  top: 0;
   background: var(--surface);
   color: var(--text-muted);
   font-weight: 600;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
-  z-index: 2;
 }
 
 tbody tr {
